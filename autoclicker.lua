@@ -1,25 +1,25 @@
 -- autoclicker.lua
 -- Target: Qualquer jogo (Roblox) | Runtime: Lua 5.1 (Synapse/Fluxus/Krnl)
--- Features: Bolinha arrastável, Auto-click no ponto, CPS configurável
+-- Features: Bolinha arrastável, clique no mouse virtual
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 local LocalPlayer = Players.LocalPlayer
 
 local CONFIG = {
     ativo = false,
-    cps = 10, -- Cliques por segundo
-    click_pos = Vector2.new(400, 400), -- Posição inicial da bolinha
+    cps = 10,
+    click_pos = Vector2.new(400, 400),
 }
 
--- 1. CRIA A BOLINHA FLUTUANTE
 local gui = Instance.new("ScreenGui")
 gui.Name = "AutoClickerGUI"
 gui.ResetOnSpawn = false
 gui.Parent = game:GetService("CoreGui")
 
--- A Bolinha (Círculo vermelho)
+-- A Bolinha
 local ball = Instance.new("Frame")
 ball.Name = "Ball"
 ball.Size = UDim2.new(0, 40, 0, 40)
@@ -42,14 +42,14 @@ label.TextScaled = true
 label.Font = Enum.Font.Code
 label.Parent = ball
 
--- 2. LÓGICA DE ARRASTAR A BOLINHA
+-- Arrastar
 local dragging = false
 local dragInput, dragStart, startPos
 
 local function update(input)
     local delta = input.Position - dragStart
     ball.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-    CONFIG.click_pos = Vector2.new(ball.AbsolutePosition.X + 20, ball.AbsolutePosition.Y + 20) -- Atualiza o centro da bolinha
+    CONFIG.click_pos = Vector2.new(ball.AbsolutePosition.X + 20, ball.AbsolutePosition.Y + 20)
 end
 
 ball.InputBegan:Connect(function(input)
@@ -78,15 +78,27 @@ UserInputService.InputChanged:Connect(function(input)
     end
 end)
 
--- 3. LÓGICA DE CLIQUE E ATIVAÇÃO
+-- Lógica de clique físico (Bypass de GUI)
 local click_connection = nil
-local VirtualUser = game:GetService("VirtualUser")
 
--- Clica na posição da bolinha
 local function do_click()
     pcall(function()
-        VirtualUser:Button1Down(Vector2.new(CONFIG.click_pos.X, CONFIG.click_pos.Y), Workspace.CurrentCamera.CFrame)
-        VirtualUser:Button1Up(Vector2.new(CONFIG.click_pos.X, CONFIG.click_pos.Y), Workspace.CurrentCamera.CFrame)
+        -- Função nativa dos executores pra simular clique no mouse
+        if mouse1click then
+            -- Salva a posição do mouse atual
+            local old_pos = UserInputService:GetMouseLocation()
+            
+            -- Move o mouse virtual pro botão e clica
+            mousemoverel(CONFIG.click_pos.X - old_pos.X, CONFIG.click_pos.Y - old_pos.Y)
+            mouse1click()
+            
+            -- Volta o mouse pro lugar original
+            mousemoverel(old_pos.X - CONFIG.click_pos.X, old_pos.Y - CONFIG.click_pos.Y)
+        elseif VirtualUser then
+            -- Fallback pra quem não tem mouse1click
+            game:GetService("VirtualUser"):Button1Down(Vector2.new(CONFIG.click_pos.X, CONFIG.click_pos.Y), Workspace.CurrentCamera.CFrame)
+            game:GetService("VirtualUser"):Button1Up(Vector2.new(CONFIG.click_pos.X, CONFIG.click_pos.Y), Workspace.CurrentCamera.CFrame)
+        end
     end)
 end
 
@@ -95,8 +107,7 @@ local function toggle_clicker()
     
     if CONFIG.ativo then
         label.Text = "ON"
-        ball.BackgroundColor3 = Color3.fromRGB(50, 255, 50) -- Verde quando ativo
-        -- Loop de clique
+        ball.BackgroundColor3 = Color3.fromRGB(50, 255, 50)
         click_connection = task.spawn(function()
             while CONFIG.ativo do
                 do_click()
@@ -105,7 +116,7 @@ local function toggle_clicker()
         end)
     else
         label.Text = "OFF"
-        ball.BackgroundColor3 = Color3.fromRGB(255, 50, 50) -- Vermelho quando off
+        ball.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
         if click_connection then
             task.cancel(click_connection)
             click_connection = nil
@@ -113,7 +124,6 @@ local function toggle_clicker()
     end
 end
 
--- Ao clicar na bolinha (sem arrastar), ativa/desativa
 local start_click_time = 0
 ball.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -123,13 +133,13 @@ end)
 
 ball.InputEnded:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        if tick() - start_click_time < 0.2 then -- Se foi um clique rápido (não arrastou)
+        if tick() - start_click_time < 0.2 then
             toggle_clicker()
         end
     end
 end)
 
--- 4. PAINEL DE CONFIGURAÇÃO (CPS)
+-- Painel de Configuração (CPS)
 local settings_gui = Instance.new("Frame")
 settings_gui.Size = UDim2.new(0, 200, 0, 80)
 settings_gui.Position = UDim2.new(0, 10, 0, 10)
